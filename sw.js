@@ -1,4 +1,4 @@
-const VERSION = 'v9';
+const VERSION = 'v10';
 const SHELL = `suun-shell-${VERSION}`;
 const VENDOR = 'suun-vendor-4.3.2';
 const FILES = ['./', './manifest.webmanifest', './css/styles.css', './icons/icon-192.png', './icons/icon-512.png',

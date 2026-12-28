@@ -75,6 +75,7 @@ async function run() {
 
   same('misheard terms', cleanTranscript(' Finish the mess independence study [BLANK_AUDIO] and the nurse select number, bimilk'),
     'Finish the mesh independence study and the Nusselt number, buy milk');
+  same('misheard mesh', cleanTranscript('the mesh independent study'), 'the mesh independence study');
 
   // proposeNodeName
   same('name: car service', proposeNodeName('The car service is due in December'), 'Car Service');

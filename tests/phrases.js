@@ -67,3 +67,50 @@ export const MULTI = [
   ['Sit with mum and dad this evening.', ['Relationships']],
   ['Get bread and butter from the shop.', ['Shopping List']]
 ];
+
+export const RUN_ON = [
+  ['Call mom tonight by milk and eggs and finish the mesh independent study.', ['Relationships', 'Shopping List', 'Academic']],
+  ['Call mom tonight, by milk and eggs, and finish the mesh independent study.', ['Relationships', 'Shopping List', 'Academic']],
+  ['Call mom tonight by milks and eggs and finished the mesh independent study', ['Relationships', 'Shopping List', 'Academic']],
+  ['Call mum tonight buy milk and eggs finish the mesh independence study', ['Relationships', 'Shopping List', 'Academic']],
+  ['Call dad tomorrow by bread and butter', ['Relationships', 'Shopping List']],
+  ['Text Riya about dinner buy onions and tomatoes', ['Relationships', 'Shopping List']],
+  ['Finish the lab report by shampoo and soap', ['Academic', 'Shopping List']],
+  ['Submit the fluid mechanics assignment call my sister', ['Academic', 'Relationships']],
+  ['Buy rice and dal call grandma', ['Shopping List', 'Relationships']],
+  ['Pay the electricity bill buy a phone charger', ['Personal', 'Shopping List']],
+  ['Go to the gym finish the CFD assignment', ['Personal', 'Academic']],
+  ['Run the fluent case again pay the rent', ['Academic', 'Personal']],
+  ['Pick up toothpaste call dad this evening', ['Shopping List', 'Relationships']],
+  ['Buy batteries submit the heat transfer assignment', ['Shopping List', 'Academic']],
+  ['Do the laundry call mum about the wedding', ['Personal', 'Relationships']],
+  ['Study for the thermodynamics exam get milk and bread', ['Academic', 'Shopping List']],
+  ['Buy eggs pay the phone bill call dad', ['Shopping List', 'Personal', 'Relationships']],
+  ['Wish Arjun a happy birthday finish the literature review', ['Relationships', 'Academic']],
+  ['Email the professor about the viva buy milk', ['Academic', 'Shopping List']],
+  ['Call my brother clean my room', ['Relationships', 'Personal']]
+];
+
+export const WHOLE = [
+  'Finish the report by Friday evening',
+  'Finish the thermal analysis report by my supervisor\'s deadline',
+  'Read the heat transfer book by Incropera',
+  'Go home by bus tomorrow',
+  'Meet mum by the station at six',
+  'Read the paper by Zhang and Wang on microchannels',
+  'Reduce the pressure drop by ten percent',
+  'Validate the CFD model by comparing the Nusselt number',
+  'Remind dad to pay the electricity bill',
+  'Help my sister finish her homework',
+  'Ask mum to buy milk',
+  'Buy a birthday card for mum',
+  'Tell Rahul to submit the assignment',
+  'Buy the cake made by the new bakery',
+  'The meeting was moved by Sharma sir',
+  'A paper written by Tuckerman and Pease',
+  'Improve the heat transfer by adding fins',
+  'Multiply the velocity by density',
+  'Travel to Delhi by flight',
+  'Send the file by email',
+  'Tell mum I will call after dinner'
+];

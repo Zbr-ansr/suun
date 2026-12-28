@@ -7,7 +7,7 @@ export const MODEL_ID = 'Xenova/bge-small-en-v1.5';
 export const VOICE_MODEL = 'Xenova/whisper-base.en';
 export const TRANSFORMERS_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 export const MISHEARD = [
-  [/\b(?:mess|ms\.?|miss) independen(?:t|ce) study\b/gi, 'mesh independence study'],
+  [/\b(?:mesh|mess|ms\.?|miss) independen(?:t|ce) study\b/gi, 'mesh independence study'],
   [/\b(?:nurse (?:select|let)|nursleck|nusalt|nestled) number\b/gi, 'Nusselt number'],
   [/\bbi ?milk\b/gi, 'buy milk']
 ];

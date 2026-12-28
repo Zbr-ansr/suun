@@ -37,7 +37,22 @@ export function splitTranscript(text) {
 const JOINERS = ['and then', 'and', 'also', 'then', 'plus'];
 const STARTERS = ['i need', 'i have to', 'i should', 'i want', 'i must', 'i will', "i'll", 'i also', 'we need',
   'we have to', 'we should', 'remind me', 'remember to', "don't forget", 'do not forget'];
-const RE_JOIN = new RegExp(`\\s*,\\s*(?:${oneOf(JOINERS)}\\s+)?|\\s+${oneOf(JOINERS)}\\s+|\\s+(?=${oneOf(STARTERS)}\\b)`, 'gi');
+const VERBS = ['call', 'ring', 'text', 'email', 'message', 'meet', 'visit', 'wish', 'ask', 'tell', 'buy', 'get', 'pick up',
+  'order', 'pay', 'renew', 'book', 'clean', 'wash', 'go to', 'do the', 'finish', 'submit', 'complete', 'prepare',
+  'write', 'run the', 'study for', 'revise'];
+const BEFORE_VERB = ['to', 'the', 'a', 'an', 'my', 'our', 'your', 'his', 'her', 'their', 'this', 'that', 'i', 'we', 'you',
+  'they', 'please', "don't", 'not', 'never', 'must', 'should', 'will', 'can', "i'll", 'need', 'phone', 'video', 'help'];
+const NEW_THOUGHT = `(?<!\\b${oneOf(BEFORE_VERB)})\\s+(?=${oneOf(VERBS)}\\b)`;
+const GOODS = ['milks?', 'eggs?', 'bread', 'butter', 'cheese', 'paneer', 'curd', 'yogh?urt', 'cream', 'ghee', 'oil', 'cooking oil',
+  'rice', 'dal', 'lentils?', 'flour', 'atta', 'sugar', 'salt', 'spices', 'masala', 'tea', 'coffee', 'biscuits?', 'chips',
+  'snacks', 'chocolates?', 'noodles', 'pasta', 'maggi', 'oats', 'cereal', 'honey', 'jam', 'ketchup', 'juice', 'water bottles?',
+  'fruits?', 'vegetables', 'veggies', 'onions?', 'potato(?:es)?', 'tomato(?:es)?', 'garlic', 'ginger', 'chill?(?:i|ies)',
+  'coriander', 'lemons?', 'apples?', 'bananas?', 'mango(?:es)?', 'oranges', 'grapes', 'chicken', 'mutton', 'fish', 'meat',
+  'soap', 'shampoo', 'conditioner', 'toothpaste', 'toothbrush(?:es)?', 'detergent', 'washing powder', 'tissues?',
+  'toilet paper', 'handwash', 'deodorant', 'face wash', 'batteries', 'bulbs?', 'pens?', 'pencils?', 'notebooks?',
+  'printer paper', 'medicines?', 'groceries', 'shoes', 'socks', 'clothes', 'charger', 'phone charger', 'earphones'];
+const MID_BY = `\\s+(?=by\\s+(?:(?:a|an|some|more|new|one|two|three|four|five|six|\\d+)\\s+)*(?:packets? of\\s+)?${oneOf(GOODS)}\\b)`;
+const RE_JOIN = new RegExp(`\\s*,\\s*(?:${oneOf(JOINERS)}\\s+)?|\\s+${oneOf(JOINERS)}\\s+|\\s+(?=${oneOf(STARTERS)}\\b)|${NEW_THOUGHT}|${MID_BY}`, 'gi');
 const RE_TAIL = new RegExp(`\\s+${oneOf(JOINERS)}$`, 'i');
 
 const RE_LISTED = /^(?:a|an|the|some)\s/i;

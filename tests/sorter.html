@@ -18,8 +18,9 @@
 import { MIN_SCORE, MIN_MARGIN } from '../js/config.js';
 import { prepareDb, getNodes, addNode, addItem } from '../js/db.js';
 import { loadModel, watchModel } from '../js/models.js';
+import { cleanTranscript } from '../js/dictation.js';
 import { splitTranscript } from '../js/splitter.js';
-import { SINGLE, MULTI } from './phrases.js';
+import { SINGLE, MULTI, RUN_ON, WHOLE } from './phrases.js';
 import { cosine, rankNodes, decide, classify } from '../js/sorter.js';
 
 const logEl = document.getElementById('log');
@@ -105,14 +106,23 @@ for (const [want, list] of Object.entries(SINGLE)) for (const text of list) {
 }
 log(`SINGLE ${JSON.stringify(tally)}`);
 
-let good = 0;
-const t1 = performance.now();
-for (const [text, want] of MULTI) {
-  const got = await classify(splitTranscript(text));
-  const ok = got.map(landed).join() === want.join();
-  if (ok) good++; else log(`  MULTI: ${text}\n     -> ${got.map((r) => `[${r.text} | ${landed(r)}]`).join(' ')}`);
+for (const [label, list] of Object.entries({ MULTI, RUN_ON })) {
+  let good = 0;
+  const t1 = performance.now();
+  for (const [text, want] of list) {
+    const got = await classify(splitTranscript(cleanTranscript(text)));
+    const ok = got.map(landed).join() === want.join();
+    if (ok) good++; else log(`  ${label}: ${text}\n     -> ${got.map((r) => `[${r.text} | ${landed(r)}]`).join(' ')}`);
+  }
+  log(`${label} ${good}/${list.length}, ${((performance.now() - t1) / list.length).toFixed(0)} ms each`);
 }
-log(`MULTI ${good}/${MULTI.length}, ${((performance.now() - t1) / MULTI.length).toFixed(0)} ms each`);
+
+let kept = 0;
+for (const text of WHOLE) {
+  const got = await classify(splitTranscript(text));
+  if (got.length === 1) kept++; else log(`  WHOLE: ${got.map((r) => `[${r.text} | ${landed(r)}]`).join(' ')}`);
+}
+log(`WHOLE ${kept}/${WHOLE.length}`);
 
 // ---- 5. Learning test ----
 const car = await addNode({ name: 'Car', type: 'notes', description: '', colour: 'teal', icon: '🚗' });
