@@ -1,5 +1,5 @@
 import { TRANSFORMERS_URL, MODEL_ID, VOICE_MODEL } from './config.js';
-import { resumable, dropOldModels } from './downloader.js';
+import { createDownloader, dropOldModels } from './downloader.js';
 
 const MODELS = {
   sorter: ['feature-extraction', MODEL_ID],
@@ -8,22 +8,25 @@ const MODELS = {
 const loading = {};
 let library = null;
 
+const downloader = createDownloader((url, progress) => {
+  self.postMessage({ model: url.includes(VOICE_MODEL) ? 'voice' : 'sorter', progress });
+});
+
 async function openLibrary() {
+  await downloader.get(TRANSFORMERS_URL);
   const lib = await import(TRANSFORMERS_URL);
+  lib.env.fetch = downloader.get;
   if (self.crossOriginIsolated) lib.env.backends.onnx.wasm.numThreads = Math.min(4, navigator.hardwareConcurrency || 1);
-  const clearParts = resumable(lib, (url, progress) => {
-    self.postMessage({ model: url.includes(MODEL_ID) ? 'sorter' : 'voice', progress });
-  });
-  return { lib, clearParts };
+  return lib;
 }
 
 async function open(name) {
   library ||= openLibrary();
   library.catch(() => { library = null; });
-  const { lib, clearParts } = await library;
+  const lib = await library;
   const [task, id] = MODELS[name];
   const model = await lib.pipeline(task, id, { dtype: 'q8' });
-  clearParts(id);
+  downloader.clearParts(id);
   dropOldModels([MODEL_ID, VOICE_MODEL]);
   return model;
 }

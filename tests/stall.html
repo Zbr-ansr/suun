@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Suun stalled download test</title></head>
+<body>
+<pre id="log"></pre>
+<script type="module">
+const log = (s) => { document.getElementById('log').textContent += s + '\n'; };
+const source = `
+  const real = self.fetch.bind(self);
+  const later = self.setTimeout.bind(self);
+  self.setTimeout = (fn, ms) => later(fn, ms === 20000 ? 3000 : ms);
+  const seen = new Set();
+  self.fetch = async (input, init) => {
+    const url = String(input.url || input);
+    const whole = !new Headers(init?.headers).has('Range');
+    if (!/transformers@|\\.wasm$|tokenizer\\.json$/.test(url) || !whole || seen.has(url)) return real(input, init);
+    seen.add(url);
+    self.postMessage({ stalled: url.split('/').pop() });
+    return new Response(new ReadableStream({ start(c) {
+      c.enqueue(new Uint8Array(1000));
+      init?.signal?.addEventListener('abort', () => c.error(new Error('aborted')));
+    } }));
+  };
+  await import('${new URL('../js/models-worker.js', import.meta.url)}');
+  self.postMessage({ started: true });
+`;
+await caches.delete('transformers-cache');
+const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })), { type: 'module' });
+const t0 = performance.now();
+let last = '';
+worker.onmessage = ({ data }) => {
+  const time = `${((performance.now() - t0) / 1000).toFixed(0)}s`;
+  if (data.started) { worker.postMessage({ id: 1, job: 'load', input: 'sorter' }); return; }
+  if (data.stalled) { log(`${time} froze ${data.stalled}`); return; }
+  if (data.progress) {
+    if (data.progress.state !== last) log(`${time} ${last = data.progress.state}`);
+    return;
+  }
+  log(data.error ? `${time} FAIL ${data.error}` : `${time} PASS sorter loaded`);
+};
+worker.onerror = (e) => log(`FAIL ${e.message}`);
+setTimeout(() => { if (!/PASS|FAIL/.test(document.getElementById('log').textContent)) log('FAIL still stuck after 40s'); }, 40000);
+</script>
+</body>
+</html>

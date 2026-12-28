@@ -246,6 +246,7 @@ async function loadBackup(file) {
 
 function openSettings() {
   const sheet = openSheet({ title: 'Settings' });
+  const foot = h('div', { class: 'foot', text: 'Your notes stay on this device' });
   const picker = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: () => loadBackup(picker.files[0]) });
   sheet.body.append(
     ...voiceRows(),
@@ -254,7 +255,11 @@ function openSettings() {
     button('Import backup', () => { picker.value = ''; picker.click(); }),
     ...installRow(),
     picker,
-    h('div', { class: 'foot', text: 'Your notes stay on this device' }));
+    foot);
+  caches.keys().then((keys) => {
+    const version = keys.find((k) => k.startsWith('suun-shell-'))?.split('-').pop() || 'not saved offline';
+    foot.textContent += ` · ${version} · sorter ${ready ? 'ready' : 'not ready'}`;
+  });
 }
 
 async function openHistory() {
@@ -276,10 +281,16 @@ async function startSorter() {
   show('Preparing the sorter…', 0);
   watchModel('sorter', ({ state, loaded, total }) => {
     const percent = Math.floor((loaded / total) * 100) || 0;
-    show(state === 'preparing' ? 'Preparing the sorter…' : `${state === 'retrying' ? 'Retrying' : 'Downloading the sorter'}… ${percent}%`, percent / 100);
+    show({
+      engine: `Getting the engine… ${Math.round(loaded / 1048576)} of 26 MB`,
+      downloading: `Getting the sorter… ${percent}%`,
+      retrying: `Connection dropped, retrying… ${percent}%`,
+      preparing: 'Starting the sorter…'
+    }[state], state === 'engine' ? Math.min(1, loaded / 27e6) : percent / 100);
   });
   try {
     await loadModel('sorter');
+    show('Learning your nodes…', 1);
     await ensureVectors();
     ready = true;
     $('loading').hidden = true;

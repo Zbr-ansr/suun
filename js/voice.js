@@ -26,6 +26,7 @@ function setModel(state, text = '') {
 function showProgress({ state, loaded, total }) {
   const percent = Math.floor((loaded / total) * 100) || 0;
   setModel('loading', {
+    engine: 'Preparing the voice model…',
     preparing: 'Preparing the voice model…',
     retrying: `Connection dropped, retrying… ${percent}%`,
     downloading: `Downloading the voice model… ${percent}% (${Math.round(loaded / MB)} of ${Math.round(total / MB)} MB)`

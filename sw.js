@@ -1,4 +1,4 @@
-const VERSION = 'v8';
+const VERSION = 'v9';
 const SHELL = `suun-shell-${VERSION}`;
 const VENDOR = 'suun-vendor-4.3.2';
 const FILES = ['./', './manifest.webmanifest', './css/styles.css', './icons/icon-192.png', './icons/icon-512.png',
@@ -29,12 +29,13 @@ async function fromShell(req) {
   return isolate(await cache.match(req, { ignoreSearch: true }) || await fetch(req));
 }
 
-async function fromVendor(req) {
+async function fromVendor(e) {
+  const req = e.request;
   const cache = await caches.open(VENDOR);
   const saved = await cache.match(req);
   if (saved) return saved;
   const res = await fetch(req);
-  if (res.ok) await cache.put(req, res.clone());
+  if (res.ok) e.waitUntil(cache.put(req, res.clone()).catch(() => {}));
   return res;
 }
 
@@ -44,5 +45,5 @@ self.addEventListener('fetch', (e) => {
   const { origin, hostname } = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
   if (origin === self.location.origin) e.respondWith(fromShell(e.request));
-  else if (hostname === 'cdn.jsdelivr.net') e.respondWith(fromVendor(e.request));
+  else if (hostname === 'cdn.jsdelivr.net') e.respondWith(fromVendor(e));
 });

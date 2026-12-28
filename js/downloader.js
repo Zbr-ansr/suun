@@ -5,17 +5,17 @@ const TRIES = 6;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function resumable(lib, onProgress) {
+export function createDownloader(onProgress) {
   const files = new Map();
   const modelOf = (url) => url.split('/resolve/')[0];
   const filesOf = (model) => [...files.values()].filter((f) => f.model === model);
   let lastReport = 0;
 
-  function report(url, state, force) {
+  function report(url, state, force, bytes) {
     if (!force && Date.now() - lastReport < 250) return;
     lastReport = Date.now();
     const sum = (key) => filesOf(modelOf(url)).reduce((n, f) => n + f[key], 0);
-    onProgress(url, { state, loaded: sum('loaded'), total: sum('total') });
+    onProgress(url, { state, loaded: bytes ?? sum('loaded'), total: sum('total') });
   }
 
   async function withRetry(url, fn) {
@@ -30,7 +30,7 @@ export function resumable(lib, onProgress) {
     }
   }
 
-  async function getRange(url, start, end, onBytes) {
+  async function read(url, init, onBytes) {
     const ctrl = new AbortController();
     let timer;
     const alive = () => { clearTimeout(timer); timer = setTimeout(() => ctrl.abort(), STALL_MS); };
@@ -38,23 +38,45 @@ export function resumable(lib, onProgress) {
     let got = 0;
     alive();
     try {
-      const res = await fetch(url, { headers: { Range: `bytes=${start}-${end}` }, signal: ctrl.signal, cache: 'no-store' });
-      if (res.status !== 206) throw new Error(`range ${res.status}`);
-      const reader = res.body.getReader();
-      for (let r = await reader.read(); !r.done; r = await reader.read()) {
-        alive();
-        parts.push(r.value);
-        got += r.value.length;
-        onBytes(r.value.length);
+      const res = await fetch(url, { ...init, signal: ctrl.signal });
+      if (res.body) {
+        const reader = res.body.getReader();
+        for (let r = await reader.read(); !r.done; r = await reader.read()) {
+          alive();
+          parts.push(r.value);
+          got += r.value.length;
+          onBytes(r.value.length);
+        }
       }
-      if (got !== end - start + 1) throw new Error('short piece');
-      return { blob: new Blob(parts), total: Number(res.headers.get('Content-Range').split('/')[1]) };
+      return { res, blob: new Blob(parts) };
     } catch (e) {
       onBytes(-got);
       throw e;
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  async function getRange(url, start, end, onBytes) {
+    const { res, blob } = await read(url, { headers: { Range: `bytes=${start}-${end}` }, cache: 'no-store' }, onBytes);
+    if (res.status !== 206 || blob.size !== end - start + 1) {
+      onBytes(-blob.size);
+      throw new Error(`bad piece ${res.status}`);
+    }
+    return { blob, total: Number(res.headers.get('Content-Range').split('/')[1]) };
+  }
+
+  async function getWhole(url, init = {}) {
+    let loaded = 0;
+    let cache = init.cache || 'default';
+    const { res, blob } = await withRetry(url, () => {
+      const attempt = read(url, { ...init, cache }, (n) => { loaded += n; if (loaded > 1048576) report(url, 'engine', false, loaded); });
+      cache = 'reload';
+      return attempt;
+    });
+    const headers = new Headers(res.headers);
+    ['Content-Encoding', 'Content-Length'].forEach((name) => headers.delete(name));
+    return new Response(res.status === 204 || res.status === 304 ? null : blob, { status: res.status, headers });
   }
 
   async function download(url) {
@@ -83,16 +105,18 @@ export function resumable(lib, onProgress) {
     });
   }
 
-  const plainFetch = lib.env.fetch;
-  lib.env.fetch = (url, init = {}) => {
-    const whole = String(url).endsWith('.onnx') && !new Headers(init.headers).has('Range');
-    return whole && (init.method || 'GET') === 'GET' ? download(String(url)) : plainFetch(url, init);
-  };
+  async function get(input, init = {}) {
+    const url = String(input);
+    const whole = (init.method || 'GET') === 'GET' && !new Headers(init.headers).has('Range');
+    return whole && url.endsWith('.onnx') ? download(url) : getWhole(url, init);
+  }
 
-  return async function clearParts(id) {
+  async function clearParts(id) {
     const cache = await caches.open(PARTS);
     for (const [url, file] of files) if (url.includes(id)) await Promise.all(file.keys.map((k) => cache.delete(k)));
-  };
+  }
+
+  return { get, clearParts };
 }
 
 export async function dropOldModels(current) {
