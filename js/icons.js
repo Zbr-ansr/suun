@@ -1,6 +1,4 @@
-// White line icons for nodes. A node still stores an emoji in `icon` (the data model is unchanged);
-// the emoji is only the key that picks which drawing to show.
-const P = {
+const DRAWINGS = {
   '🎓': '<path d="M2.5 5h6.5a3 3 0 0 1 3 3v12a2.5 2.5 0 0 0-2.5-2.5h-7z"/><path d="M21.5 5H15a3 3 0 0 0-3 3v12a2.5 2.5 0 0 1 2.5-2.5h7z"/>',
   '🌿': '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   '💞': '<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/>',
@@ -19,10 +17,11 @@ const P = {
   '⭐': '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.8z"/>'
 };
 
+export const ICONS = Object.keys(DRAWINGS);
+
 export function glyph(emoji) {
   const span = document.createElement('span');
   span.className = 'glyph';
-  // Fixed markup from the table above, never user text.
-  span.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[emoji] || P['⭐']}</svg>`;
+  span.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DRAWINGS[emoji] || DRAWINGS['⭐']}</svg>`;
   return span;
 }

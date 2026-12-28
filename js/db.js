@@ -1,185 +1,143 @@
-import { STARTER_NODES } from './config.js';
+import { STARTER_NODES, MODEL_ID } from './config.js';
 
-const DB_NAME = 'suun';
+const DB_NAME = location.pathname.includes('/tests/') ? 'suun-test' : 'suun';
 const STORES = ['nodes', 'items', 'captures', 'meta'];
-let dbPromise = null;
+let opening = null;
 
-export function openDb() {
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      db.createObjectStore('nodes', { keyPath: 'id' });
-      const items = db.createObjectStore('items', { keyPath: 'id' });
-      items.createIndex('nodeId', 'nodeId');
-      db.createObjectStore('captures', { keyPath: 'id' });
-      db.createObjectStore('meta', { keyPath: 'key' });
-    };
-    req.onsuccess = () => {
-      const db = req.result;
-      // Another tab wants to delete or upgrade the database: let go so it is not blocked.
-      db.onversionchange = () => { db.close(); dbPromise = null; };
-      resolve(db);
-    };
-    req.onerror = () => { dbPromise = null; reject(req.error); };
-  });
-  return dbPromise;
-}
-
-const wrap = (req) => new Promise((resolve, reject) => {
+const result = (req) => new Promise((resolve, reject) => {
   req.onsuccess = () => resolve(req.result);
   req.onerror = () => reject(req.error);
 });
-
-const done = (tx) => new Promise((resolve, reject) => {
-  tx.oncomplete = () => resolve();
-  tx.onerror = () => reject(tx.error);
-  tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+const finished = (t) => new Promise((resolve, reject) => {
+  t.oncomplete = () => resolve();
+  t.onabort = () => reject(t.error || new Error('Transaction aborted'));
 });
 
-async function tx(stores, mode = 'readonly') {
-  const db = await openDb();
-  return db.transaction(stores, mode);
+export function openDb() {
+  if (opening) return opening;
+  const req = indexedDB.open(DB_NAME, 1);
+  req.onupgradeneeded = () => {
+    const db = req.result;
+    db.createObjectStore('nodes', { keyPath: 'id' });
+    db.createObjectStore('items', { keyPath: 'id' }).createIndex('nodeId', 'nodeId');
+    db.createObjectStore('captures', { keyPath: 'id' });
+    db.createObjectStore('meta', { keyPath: 'key' });
+  };
+  opening = result(req).then((db) => {
+    db.onversionchange = () => { db.close(); opening = null; };
+    return db;
+  });
+  opening.catch(() => { opening = null; });
+  return opening;
 }
 
-async function getAll(store) {
-  const t = await tx(store);
-  return wrap(t.objectStore(store).getAll());
-}
+const read = async (store) => (await openDb()).transaction(store).objectStore(store);
 
-async function getOne(store, id) {
-  const t = await tx(store);
-  return wrap(t.objectStore(store).get(id));
-}
-
-async function putOne(store, record) {
-  const t = await tx(store, 'readwrite');
-  t.objectStore(store).put(record);
-  await done(t);
-  return record;
-}
-
-export async function seedIfEmpty() {
-  const t = await tx(['nodes', 'meta'], 'readwrite');
-  const meta = t.objectStore('meta');
-  const nodes = t.objectStore('nodes');
-  const seeded = await wrap(meta.get('seeded'));
-  if (!seeded) {
-    const now = Date.now();
-    STARTER_NODES.forEach((n, i) => {
-      nodes.put({ id: crypto.randomUUID(), name: n.name, type: n.type, description: n.description,
-        colour: n.colour, icon: n.icon, order: i + 1, createdAt: now + i, anchorVec: null,
-        examples: [...n.examples], exampleVecs: null });
-    });
-    meta.put({ key: 'seeded', value: true });
+async function write(names, change) {
+  const t = (await openDb()).transaction(names, 'readwrite');
+  const done = finished(t);
+  done.catch(() => {});
+  try {
+    const out = await change(...names.map((n) => t.objectStore(n)));
+    await done;
+    return out;
+  } catch (e) {
+    if (t.error === null) t.abort();
+    throw e;
   }
-  await done(t);
+}
+
+async function patchOne(name, id, change) {
+  return write([name], async (store) => {
+    const old = await result(store.get(id));
+    if (!old) throw new Error(`Not found in ${name}: ${id}`);
+    const next = { ...change(old), id };
+    store.put(next);
+    return next;
+  });
+}
+
+const add = (name, record) => write([name], (store) => { store.put(record); return record; });
+const newRecord = (fields) => ({ id: crypto.randomUUID(), createdAt: Date.now(), ...fields });
+const blankNode = (fields) => newRecord({ anchorVec: null, examples: [], exampleVecs: null, ...fields });
+const noVectors = (node) => ({ ...node, anchorVec: null, exampleVecs: null });
+
+export function prepareDb() {
+  return write(['nodes', 'items', 'meta'], async (nodes, items, meta) => {
+    if (!await result(meta.get('seeded'))) {
+      STARTER_NODES.forEach((n, i) => nodes.put(blankNode({ ...n, examples: [...n.examples], order: i + 1 })));
+      meta.put({ key: 'seeded', value: true });
+    }
+    if ((await result(meta.get('model')))?.value !== MODEL_ID) {
+      (await result(nodes.getAll())).forEach((n) => nodes.put(noVectors(n)));
+      (await result(items.getAll())).forEach((i) => items.put({ ...i, vec: null }));
+      meta.put({ key: 'model', value: MODEL_ID });
+    }
+  });
 }
 
 export async function getNodes() {
-  const nodes = await getAll('nodes');
-  return nodes.sort((a, b) => a.order - b.order);
+  return (await result((await read('nodes')).getAll())).sort((a, b) => a.order - b.order);
 }
 
-export async function addNode({ name, type, description, colour, icon }) {
-  const t = await tx('nodes', 'readwrite');
-  const store = t.objectStore('nodes');
-  const all = await wrap(store.getAll());
-  const order = all.reduce((m, n) => Math.max(m, n.order), 0) + 1;
-  const node = { id: crypto.randomUUID(), name, type, description, colour, icon, order,
-    createdAt: Date.now(), anchorVec: null, examples: [], exampleVecs: null };
-  store.put(node);
-  await done(t);
-  return node;
+export function addNode({ name, type, description, colour, icon }) {
+  return write(['nodes'], async (store) => {
+    const last = (await result(store.getAll())).reduce((m, n) => Math.max(m, n.order), 0);
+    const node = blankNode({ name, type, description, colour, icon, order: last + 1 });
+    store.put(node);
+    return node;
+  });
 }
 
-export async function updateNode(id, patch) {
-  const t = await tx('nodes', 'readwrite');
-  const store = t.objectStore('nodes');
-  const node = await wrap(store.get(id));
-  if (!node) { t.abort(); throw new Error('Node not found: ' + id); }
-  const updated = { ...node, ...patch, id };
-  if ('name' in patch || 'description' in patch) updated.anchorVec = null;
-  if ('examples' in patch) updated.exampleVecs = null;
-  store.put(updated);
-  await done(t);
-  return updated;
+export function updateNode(id, patch) {
+  return patchOne('nodes', id, (old) => {
+    const next = { ...old, ...patch };
+    if ('name' in patch || 'description' in patch) next.anchorVec = null;
+    return next;
+  });
 }
 
-export async function deleteNode(id) {
-  const t = await tx(['nodes', 'items'], 'readwrite');
-  t.objectStore('nodes').delete(id);
-  const items = t.objectStore('items');
-  const keys = await wrap(items.index('nodeId').getAllKeys(id));
-  keys.forEach((k) => items.delete(k));
-  await done(t);
+export function deleteNode(id) {
+  return write(['nodes', 'items'], async (nodes, items) => {
+    nodes.delete(id);
+    (await result(items.index('nodeId').getAllKeys(id))).forEach((key) => items.delete(key));
+  });
 }
 
 export async function getItems(nodeId) {
-  const t = await tx('items');
-  const items = await wrap(t.objectStore('items').index('nodeId').getAll(nodeId));
-  return items.sort((a, b) => a.createdAt - b.createdAt);
+  return (await result((await read('items')).index('nodeId').getAll(nodeId))).sort((a, b) => a.createdAt - b.createdAt);
 }
+export const getAllItems = async () => result((await read('items')).getAll());
+export const addItem = ({ nodeId, text, captureId, confirmed = false, vec = null }) =>
+  add('items', newRecord({ nodeId, text, captureId, confirmed, vec, done: false }));
+export const updateItem = (id, patch) => patchOne('items', id, (old) => ({ ...old, ...patch }));
+export const deleteItem = (id) => write(['items'], (store) => { store.delete(id); });
+export const restoreItem = (item) => add('items', item);
 
-export function getAllItems() {
-  return getAll('items');
-}
-
-export function addItem({ nodeId, text, captureId, confirmed = false, vec = null }) {
-  return putOne('items', { id: crypto.randomUUID(), nodeId, text, done: false, confirmed, vec,
-    captureId, createdAt: Date.now() });
-}
-
-export async function updateItem(id, patch) {
-  const t = await tx('items', 'readwrite');
-  const store = t.objectStore('items');
-  const item = await wrap(store.get(id));
-  if (!item) { t.abort(); throw new Error('Item not found: ' + id); }
-  const updated = { ...item, ...patch, id };
-  store.put(updated);
-  await done(t);
-  return updated;
-}
-
-export async function deleteItem(id) {
-  const t = await tx('items', 'readwrite');
-  t.objectStore('items').delete(id);
-  await done(t);
-}
-
-export function addCapture({ text, source }) {
-  return putOne('captures', { id: crypto.randomUUID(), text, source, createdAt: Date.now() });
-}
-
+export const addCapture = ({ text, source }) => add('captures', newRecord({ text, source }));
 export async function getCaptures() {
-  const caps = await getAll('captures');
-  return caps.sort((a, b) => b.createdAt - a.createdAt);
+  return (await result((await read('captures')).getAll())).sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export async function exportAll() {
   const [nodes, items, captures] = await Promise.all([getNodes(), getAllItems(), getCaptures()]);
   return {
     app: 'suun', version: 1, exportedAt: Date.now(),
-    nodes: nodes.map((n) => ({ ...n, anchorVec: null, exampleVecs: null })),
-    items: items.map((i) => ({ ...i, vec: null })),
-    captures
+    nodes: nodes.map(noVectors), items: items.map((i) => ({ ...i, vec: null })), captures
   };
 }
 
+export const isBackup = (obj) => obj?.app === 'suun' && obj.version === 1 &&
+  ['nodes', 'items', 'captures'].every((k) => Array.isArray(obj[k]) && obj[k].every((r) => r?.id));
+
 export async function importAll(obj) {
-  if (!obj || typeof obj !== 'object' || obj.app !== 'suun' || obj.version !== 1) {
-    throw new Error('Not a Suun export (app or version mismatch)');
-  }
-  for (const k of ['nodes', 'items', 'captures']) {
-    if (!Array.isArray(obj[k])) throw new Error('Invalid Suun export: missing ' + k);
-  }
-  const t = await tx(STORES, 'readwrite');
-  STORES.forEach((s) => t.objectStore(s).clear());
-  obj.nodes.forEach((n) => t.objectStore('nodes').put({ ...n, anchorVec: null,
-    examples: Array.isArray(n.examples) ? n.examples : [], exampleVecs: null }));
-  obj.items.forEach((i) => t.objectStore('items').put({ ...i, vec: null }));
-  obj.captures.forEach((c) => t.objectStore('captures').put(c));
-  t.objectStore('meta').put({ key: 'seeded', value: true });
-  await done(t);
+  if (!isBackup(obj)) throw new Error('Not a Suun backup');
+  await write(STORES, (nodes, items, captures, meta) => {
+    [nodes, items, captures, meta].forEach((s) => s.clear());
+    obj.nodes.forEach((n) => nodes.put({ ...noVectors(n), examples: n.examples || [] }));
+    obj.items.forEach((i) => items.put({ ...i, vec: null }));
+    obj.captures.forEach((c) => captures.put(c));
+    meta.put({ key: 'seeded', value: true });
+    meta.put({ key: 'model', value: MODEL_ID });
+  });
 }

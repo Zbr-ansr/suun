@@ -35,7 +35,7 @@ git push -u origin main
 
 ## Updating
 
-After changing files, raise the `VERSION` constant at the top of `sw.js` (for example `v1` to `v2`), commit and push. The phone picks up the new version on the second launch.
+After changing files, raise the `VERSION` constant at the top of `sw.js` (for example `v1` to `v2`), commit and push. The phone fetches the new version when the app opens and refreshes itself.
 
 ## Backup
 
@@ -44,7 +44,7 @@ Open Settings and choose Export backup. Clearing Chrome's site data or uninstall
 ## Run locally
 
 ```bash
-python -m http.server 8080
+python tools/dev.py
 ```
 
-Then open `http://localhost:8080/`.
+Then open `http://localhost:8080/`. Checks: `/tests/core.html`, `/tests/sorter.html`, and `/tests/voice.html` to record test sentences.

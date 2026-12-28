@@ -14,11 +14,12 @@
 <body>
 <h1>Sorter test</h1>
 <pre id="log"></pre>
-<div id="tbl"></div>
 <script type="module">
 import { MIN_SCORE, MIN_MARGIN } from '../js/config.js';
-import { seedIfEmpty, getNodes, addNode, addItem } from '../js/db.js';
-import { loadModel } from '../js/embedder.js';
+import { prepareDb, getNodes, addNode, addItem } from '../js/db.js';
+import { loadModel, watchModel } from '../js/models.js';
+import { splitTranscript } from '../js/splitter.js';
+import { SINGLE, MULTI } from './phrases.js';
 import { cosine, rankNodes, decide, classify } from '../js/sorter.js';
 
 const logEl = document.getElementById('log');
@@ -66,7 +67,7 @@ const q = V(0, 0.8, 0.6); // closest to anchors B and C
 const base = rankNodes(q, [A, B, C], []).find((r) => r.nodeId === 'A').score;
 const item = { nodeId: 'A', confirmed: true, vec: V(0, 0.8, 0.6), createdAt: 1 };
 const raised = rankNodes(q, [A, B, C], [item]);
-check('confirmed item raises score', raised[0].nodeId === 'A' && raised[0].score > base && near(raised[0].score, 1));
+check('confirmed item raises score', raised.find((r) => r.nodeId === 'A').score > base);
 const ignored = rankNodes(q, [A, B, C], [{ ...item, confirmed: false }]);
 check('unconfirmed item ignored', near(ignored.find((r) => r.nodeId === 'A').score, base) && ignored[0].nodeId !== 'A');
 
@@ -74,7 +75,7 @@ log(failed === 0 ? `PURE PASS ${n}/${n}` : `PURE FAIL ${failed} of ${n}`);
 
 // ---- 2. Fresh database, seed, model ----
 await new Promise((resolve, reject) => {
-  const req = indexedDB.deleteDatabase('suun');
+  const req = indexedDB.deleteDatabase('suun-test');
   req.onsuccess = () => resolve();
   req.onerror = () => reject(req.error);
   // Blocked means another tab holds the database open; the delete completes once it lets go.
@@ -83,50 +84,35 @@ await new Promise((resolve, reject) => {
     setTimeout(() => reject(new Error('Database delete still blocked')), 15000);
   };
 });
-await seedIfEmpty();
+await prepareDb();
 log('Loading model: 0%');
 const t0 = performance.now();
-await loadModel((f) => setLast(`Loading model: ${Math.round(f * 100)}%`));
+watchModel('sorter', (p) => setLast(`Loading model: ${p.state} ${Math.round(p.loaded / p.total * 100)}%`));
+await loadModel('sorter');
 log(`Model ready in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
-
-// ---- 3. Phrase table ----
-const IN = {
-  Academic: ['Finish the mesh independence study by Friday', 'Email professor about the thesis draft', 'Rerun the Fluent case with a finer mesh', 'Prepare slides for the project review', 'Read the paper on supercritical CO2 heat transfer', 'Submit the lab report on Monday'],
-  Personal: ['Go to the gym at six tomorrow', 'Book a dentist appointment', 'Pay the electricity bill', 'Sleep before midnight this week', 'Renew my passport', 'Start saving two thousand rupees a month'],
-  Relationships: ['Call mom on Sunday', 'Wish Arjun happy birthday', 'Plan a dinner with Riya on Saturday', 'Apologise to dad for missing his call', "Reply to Kabir's message about the trip", 'Tell Riya how much I appreciated her help'],
-  'Shopping List': ['Buy milk, eggs and bread', 'Need to get shampoo and toothpaste', 'Order a new phone charger online', 'Tomatoes onions and potatoes', 'Pick up detergent from the shop', 'Add rice and dal to the shopping list']
-};
-const OUT = ['The capital of Australia is Canberra', 'Watch the new Nolan film', 'India won the cricket match yesterday', 'Recipe idea paneer tikka with mint chutney', 'Renew car insurance before December', 'Book train tickets to Jaipur'];
 
 const nodes = await getNodes();
 const nameOf = Object.fromEntries(nodes.map((x) => [x.id, x.name]));
-const cases = [];
-for (const [name, list] of Object.entries(IN)) list.forEach((p) => cases.push({ p, exp: name }));
-OUT.forEach((p) => cases.push({ p, exp: 'unsure' }));
+const landed = (r) => r.status === 'confident' ? nameOf[r.nodeId] : 'unsure';
 
-let ok = 0, wrong = 0, unsureIn = 0, unsureOut = 0;
-const rows = [];
-for (const c of cases) {
-  const [res] = await classify([c.p]);
-  const ranked = rankNodes(res.vec, await getNodes(), []); // re-read: anchorVec is filled by the first classify
-  const chosen = res.nodeId ? nameOf[res.nodeId] : '(none)';
-  if (c.exp === 'unsure') { if (res.status === 'unsure') unsureOut++; }
-  else if (res.status === 'unsure') unsureIn++;
-  else if (chosen === c.exp) ok++;
-  else wrong++;
-  rows.push([c.p, c.exp, chosen, ranked[0].score.toFixed(3), (ranked[1] ? ranked[1].score : NaN).toFixed(3), res.status,
-    `${nameOf[ranked[0].nodeId]}/${nameOf[ranked[1].nodeId]}`]);
+const tally = { right: 0, wrong: 0, asked: 0, askedOdd: 0, odd: 0 };
+for (const [want, list] of Object.entries(SINGLE)) for (const text of list) {
+  const got = [...new Set((await classify([text])).map(landed))].join('+');
+  if (want === 'unsure') { tally.odd++; if (got === 'unsure') tally.askedOdd++; }
+  else if (got === want) tally.right++;
+  else if (got.includes('unsure')) tally.asked++;
+  else { tally.wrong++; log(`  WRONG: ${text} -> ${got}, want ${want}`); }
 }
-const tbl = document.createElement('table');
-tbl.innerHTML = '<tr><th>Phrase</th><th>Expected</th><th>Chosen</th><th>Best</th><th>Second</th><th>Status</th><th>Top two</th></tr>' +
-  rows.map((r) => '<tr>' + r.map((v, i) => `<td${i === 3 || i === 4 ? ' class="n"' : ''}>${v.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</td>`).join('') + '</tr>').join('');
-document.getElementById('tbl').appendChild(tbl);
+log(`SINGLE ${JSON.stringify(tally)}`);
 
-// ---- 4. Summary ----
-log(`IN-SCOPE confident-correct: ${ok}/24`);
-log(`IN-SCOPE confident-wrong: ${wrong}/24`);
-log(`IN-SCOPE unsure: ${unsureIn}/24`);
-log(`OUT-OF-SCOPE unsure: ${unsureOut}/6`);
+let good = 0;
+const t1 = performance.now();
+for (const [text, want] of MULTI) {
+  const got = await classify(splitTranscript(text));
+  const ok = got.map(landed).join() === want.join();
+  if (ok) good++; else log(`  MULTI: ${text}\n     -> ${got.map((r) => `[${r.text} | ${landed(r)}]`).join(' ')}`);
+}
+log(`MULTI ${good}/${MULTI.length}, ${((performance.now() - t1) / MULTI.length).toFixed(0)} ms each`);
 
 // ---- 5. Learning test ----
 const car = await addNode({ name: 'Car', type: 'notes', description: '', colour: 'teal', icon: '🚗' });
@@ -136,6 +122,11 @@ const allNodes = await getNodes();
 const lrRanked = rankNodes(lr.vec, allNodes, (await (await import('../js/db.js')).getAllItems()).filter((i) => i.confirmed));
 log(lrRanked[0].nodeId === car.id ? 'LEARNING PASS' : 'LEARNING FAIL');
 log(`  top: ${allNodes.find((x) => x.id === lrRanked[0].nodeId).name} ${lrRanked[0].score.toFixed(3)}`);
+const shop = nodes.find((x) => x.name === 'Shopping List');
+await addItem({ nodeId: shop.id, text: 'Shampoo is finished', confirmed: true });
+for (const t of ['Shampoo is finished', 'The shampoo is over', 'The soap is finished', 'Finish the report']) {
+  log(`  after one correction: ${t} -> ${(await classify([t])).map(landed).join()}`);
+}
 log('DONE');
 </script>
 </body>

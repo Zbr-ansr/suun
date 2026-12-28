@@ -9,6 +9,7 @@
 <pre id="out"></pre>
 <script type="module">
 import { splitTranscript, toChecklistItems, proposeNodeName } from '../js/splitter.js';
+import { cleanTranscript } from '../js/dictation.js';
 import * as db from '../js/db.js';
 import { STARTER_NODES } from '../js/config.js';
 
@@ -29,7 +30,7 @@ async function throws(fn) { try { await fn(); return false; } catch { return tru
 
 function deleteDb() {
   return new Promise((res, rej) => {
-    const r = indexedDB.deleteDatabase('suun');
+    const r = indexedDB.deleteDatabase('suun-test');
     r.onsuccess = () => res();
     r.onerror = () => rej(r.error);
     r.onblocked = () => rej(new Error('delete blocked'));
@@ -46,6 +47,16 @@ async function run() {
       ['Buy milk and eggs', 'Remind me to renew gym membership']],
     ['um so call Riya\nalso book dentist', ['Call Riya', 'Book dentist']],
     ['pay the bill new note is the lab open on Sunday?', ['Pay the bill', 'Is the lab open on Sunday?']],
+    ['Email Dr. Sharma about the study. Buy milk.', ['Email Dr. Sharma about the study', 'Buy milk']],
+    ['Meet Zoya at 5 p.m. on Friday. Call dad', ['Meet Zoya at 5 p.m. on Friday', 'Call dad']],
+    ['Class ends at 4 p.m. Call dad', ['Class ends at 4 p.m', 'Call dad']],
+    ['call riya. buy milk', ['Call riya', 'Buy milk']],
+    ['The next version needs a finer mesh', ['The next version needs a finer mesh']],
+    ['Pay rent, next, call dad', ['Pay rent', 'Call dad']],
+    ['Also by milk and eggs', ['Buy milk and eggs']],
+    ['By Friday finish the report', ['By Friday finish the report']],
+    ['Like the photo Neha sent', ['Like the photo Neha sent']],
+    ['Set the inlet to 3.5 metres per second', ['Set the inlet to 3.5 metres per second']],
     ['', []],
     ['um', []]
   ];
@@ -57,8 +68,13 @@ async function run() {
     ['I need to get shampoo and a toothbrush from the store', ['Shampoo', 'Toothbrush']],
     ['Add rice and dal to the shopping list', ['Rice', 'Dal']],
     ['Tomatoes', ['Tomatoes']],
+    ['We are out of sugar and tea', ['Sugar', 'Tea']],
+    ['Buy milk, eggs, and bread', ['Milk', 'Eggs', 'Bread']],
     ['getting fruit', ['Getting fruit']]
   ].forEach(([i, o]) => same('checklist: ' + i, toChecklistItems(i), o));
+
+  same('misheard terms', cleanTranscript(' Finish the mess independence study [BLANK_AUDIO] and the nurse select number, bimilk'),
+    'Finish the mesh independence study and the Nusselt number, buy milk');
 
   // proposeNodeName
   same('name: car service', proposeNodeName('The car service is due in December'), 'Car Service');
@@ -69,11 +85,11 @@ async function run() {
   await db.openDb();
   await db.openDb();
   check('openDb repeatable', true);
-  await db.seedIfEmpty();
+  await db.prepareDb();
   let nodes = await db.getNodes();
   same('seed: 4 nodes in order', nodes.map((x) => x.name), STARTER_NODES.map((x) => x.name));
   check('seed: order 1..4 and null anchorVec', eq(nodes.map((x) => x.order), [1, 2, 3, 4]) && nodes.every((x) => x.anchorVec === null));
-  await db.seedIfEmpty();
+  await db.prepareDb();
   check('seed: no duplicate on second call', (await db.getNodes()).length === 4);
 
   const nn = await db.addNode({ name: 'Cars', type: 'notes', description: 'vehicles', colour: 'teal', icon: '🚗' });
@@ -134,7 +150,7 @@ async function run() {
   same('import round-trip items', items2.map((x) => x.text).sort(), ['one!', 'two']);
   check('import vectors null', items2.every((x) => x.vec === null) && nodes2.every((x) => x.anchorVec === null));
   same('import round-trip captures', (await db.getCaptures()).map((c) => c.text), ['second', 'first']);
-  await db.seedIfEmpty();
+  await db.prepareDb();
   check('import sets seeded (no re-seed)', (await db.getNodes()).length === 5);
 
   check("importAll({app:'x'}) throws", await throws(() => db.importAll({ app: 'x' })));

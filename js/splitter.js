@@ -1,87 +1,71 @@
-const SEP = '\u0001';
-
-const NEXT_KEEP = ['week', 'weeks', 'month', 'year', 'day', 'time', 'semester', 'sem', 'step', 'one', 'to',
-  'morning', 'evening', 'night', 'weekend', 'class', 'lecture', 'meeting', 'exam', 'monday', 'tuesday',
-  'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
-const CONNECTORS = ['and also', 'another thing', 'one more thing', 'apart from that', 'other than that',
-  'by the way', 'oh and'];
-const FILLERS = ['um', 'uh', 'er', 'so', 'okay', 'ok', 'well', 'like', 'also', 'and', 'then', 'right',
-  'yeah', 'actually', 'basically', 'plus'];
-
-const phrase = (p) => p.replace(/ /g, '\\s+');
-const RE_NEXT = new RegExp('\\bnext\\b(?!\\s+(?:' + NEXT_KEEP.join('|') + ')\\b)', 'gi');
-const RE_CONNECTORS = new RegExp('\\b(?:' + CONNECTORS.map(phrase).join('|') + ')\\b', 'gi');
-const RE_FILLER = new RegExp('^(?:' + FILLERS.join('|') + ')(?=[\\s,]|$)', 'i');
-
+const CUT = '\u0001';
+const oneOf = (list) => '(?:' + list.map((p) => p.replace(/ /g, '\\s+')).join('|') + ')';
+const words = (s) => s.split(/\s+/).filter(Boolean);
 const capitalise = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-function tidy(part) {
-  let s = part.trim();
-  for (;;) {
-    const before = s;
-    s = s.replace(/^[,\s]+/, '').replace(RE_FILLER, '');
-    if (s === before) break;
-  }
-  s = s.replace(/[,\s.]+$/, '');
-  return capitalise(s);
-}
+const TITLES = ['Dr', 'Mr', 'Mrs', 'Ms', 'Prof', 'vs'];
+const SHORT_FORMS = ['a\\.m', 'p\\.m', 'e\\.g', 'i\\.e', 'etc'];
+const BEFORE_NEXT = ['the', 'my', 'our', 'your', 'his', 'her', 'their', 'is', 'do', 'comes', 'for'];
+const AFTER_NEXT = ['week', 'weeks', 'month', 'year', 'day', 'days', 'time', 'semester', 'sem', 'term', 'step', 'one', 'to',
+  'few', 'two', 'three', 'morning', 'evening', 'night', 'weekend', 'class', 'lecture', 'meeting', 'exam', 'monday',
+  'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+const CONNECTORS = ['new note', 'next note', 'and also', 'another thing', 'one more thing', 'apart from that',
+  'other than that', 'by the way', 'oh and'];
+const FILLERS = ['um', 'uh', 'er', 'so', 'okay', 'ok', 'also', 'and', 'then', 'yeah', 'actually', 'basically', 'plus'];
+const COMMA_FILLERS = ['well', 'like', 'right', 'now'];
+const NOT_BUY = ['\\d', 'the', 'then', 'this', 'that', 'now', 'next', 'end', 'noon', 'evening', 'morning', 'today',
+  'tonight', 'tomorrow', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'myself',
+  'mistake', 'bus', 'train', 'car', 'using'];
+
+const RE_STOP = new RegExp(`(?<!\\b${oneOf(TITLES)})(?<!\\b${oneOf(SHORT_FORMS)}(?=\\.\\s+[^A-Z]))\\.(?=\\s|$)`, 'g');
+const RE_NEXT = new RegExp(`(?<!\\b${oneOf(BEFORE_NEXT)}\\s+)\\bnext\\b(?!\\s+${oneOf(AFTER_NEXT)}\\b)`, 'gi');
+const RE_CONNECTORS = new RegExp(`\\b${oneOf(CONNECTORS)}\\b`, 'gi');
+const RE_FILLERS = new RegExp(`^(?:[,\\s]+|${oneOf(FILLERS)}(?=[\\s,]|$)|${oneOf(COMMA_FILLERS)}(?=,))+`, 'i');
+const RE_BY = new RegExp(`^by(?=\\s+(?!${oneOf(NOT_BUY)}))`, 'i');
+
+const tidy = (part) => capitalise(part.trim().replace(RE_FILLERS, '').replace(/[,\s.]+$/, '').replace(RE_BY, 'Buy'));
 
 export function splitTranscript(text) {
-  let s = String(text ?? '');
-  s = s.replace(/\r?\n/g, SEP);
-  s = s.replace(/([?!])(?=\s|$)/g, '$1' + SEP);
-  s = s.replace(/\.(?=\s|$)/g, SEP);
-  s = s.replace(/\b(?:new\s+note|next\s+note)\b/gi, SEP);
-  s = s.replace(RE_NEXT, SEP);
-  s = s.replace(RE_CONNECTORS, SEP);
-  return s.split(SEP).map(tidy).filter(Boolean);
+  return String(text ?? '')
+    .replace(RE_CONNECTORS, CUT)
+    .replace(RE_NEXT, CUT)
+    .replace(RE_STOP, CUT)
+    .replace(/([?!])(?=\s|$)|\r?\n/g, '$1' + CUT)
+    .split(CUT).map(tidy).filter(Boolean);
 }
 
-// Places inside one piece where a new thought MAY start: a joining word, or a phrase that opens a new
-// task. These are only candidates; the sorter keeps a cut only when the two sides belong to different nodes.
 const JOINERS = ['and then', 'and', 'also', 'then', 'plus'];
 const STARTERS = ['i need', 'i have to', 'i should', 'i want', 'i must', 'i will', "i'll", 'i also', 'we need',
   'we have to', 'we should', 'remind me', 'remember to', "don't forget", 'do not forget'];
-const RE_SOFT = new RegExp('\\s+(?:(?:' + JOINERS.map(phrase).join('|') + ')\\s+|(?=(?:' +
-  STARTERS.map(phrase).join('|') + ')\\b))', 'gi');
-const RE_TAIL_JOINER = new RegExp('\\s+(?:' + JOINERS.map(phrase).join('|') + ')$', 'i');
-const wordCount = (s) => s.split(/\s+/).filter(Boolean).length;
+const RE_JOIN = new RegExp(`\\s*,\\s*(?:${oneOf(JOINERS)}\\s+)?|\\s+${oneOf(JOINERS)}\\s+|\\s+(?=${oneOf(STARTERS)}\\b)`, 'gi');
+const RE_TAIL = new RegExp(`\\s+${oneOf(JOINERS)}$`, 'i');
+
+const RE_LISTED = /^(?:a|an|the|some)\s/i;
 
 export function softSplits(piece) {
-  const s = String(piece ?? '');
-  const seen = new Set();
-  const out = [];
-  for (const m of s.matchAll(RE_SOFT)) {
-    const left = tidy(s.slice(0, m.index).replace(RE_TAIL_JOINER, ''));
-    const right = tidy(s.slice(m.index));
-    const key = left + SEP + right;
-    // A bare "and" usually joins two halves of one thought, so it needs longer sides to count.
-    const min = /^\s+and\s+$/i.test(m[0]) ? 3 : 2;
-    if (wordCount(left) < min || wordCount(right) < min || seen.has(key)) continue;
-    seen.add(key);
-    out.push([left, right]);
-    if (out.length === 8) break;
+  const cuts = [];
+  for (const m of piece.matchAll(RE_JOIN)) {
+    const sides = [tidy(piece.slice(0, m.index).replace(RE_TAIL, '')), tidy(piece.slice(m.index + m[0].length))];
+    if (sides.every((s) => words(s).length > 1) && !RE_LISTED.test(sides[1])) cuts.push(sides);
   }
-  return out;
+  return cuts.slice(0, 8);
 }
 
-const LEAD_INS = ['add to the shopping list', 'add to my shopping list', 'put on the shopping list',
-  'i need to buy', 'i need to get', 'i have to buy', 'i want to buy', 'we need to buy', 'need to buy',
-  'need to get', 'shopping list', 'pick up', 'purchase', 'i need', 'we need', 'order', 'buy', 'get', 'add']
-  .sort((a, b) => b.length - a.length);
-const TRAILERS = ['to the shopping list', 'to my shopping list', 'on the shopping list',
-  'in the shopping list', 'from the shop', 'from the store', 'from the market'];
-const RE_LEAD = new RegExp('^(?:' + LEAD_INS.map(phrase).join('|') + ')\\b', 'i');
-const RE_TRAIL = new RegExp('\\s*\\b(?:' + TRAILERS.map(phrase).join('|') + ')\\s*$', 'i');
+const LEAD_INS = ['add to the shopping list', 'add to my shopping list', 'put on the shopping list', 'i need to buy',
+  'i need to get', 'i have to buy', 'i want to buy', 'we need to buy', 'need to buy', 'need to get', 'we are out of',
+  "we're out of", 'running low on', 'shopping list', 'pick up', 'purchase', 'i need', 'we need', 'need', 'order', 'buy',
+  'get', 'add'];
+const TRAILERS = ['to the shopping list', 'to my shopping list', 'on the shopping list', 'in the shopping list',
+  'to the list', 'from the shop', 'from the store', 'from the market', 'on the way home', 'on the way back'];
+const RE_LEAD = new RegExp(`^${oneOf(LEAD_INS)}\\b`, 'i');
+const RE_TRAIL = new RegExp(`\\s*\\b${oneOf(TRAILERS)}\\s*$`, 'i');
 
 export function toChecklistItems(text) {
-  let s = String(text ?? '').trim();
-  s = s.replace(RE_LEAD, '').replace(RE_TRAIL, '');
-  const out = s.split(/,|\s+and\s+|\s+&\s+|\s+plus\s+/i)
-    .map((e) => e.trim().replace(/^(?:some|a|an|the)\s+/i, '').trim())
-    .filter(Boolean)
-    .map(capitalise);
-  return out.length ? out : [text];
+  const items = text.trim().replace(RE_LEAD, '').replace(RE_TRAIL, '')
+    .split(/,|\s+(?:and|plus|&)\s+/i)
+    .map((s) => capitalise(s.trim().replace(/^(?:and|some|more|a|an|the)\s+/i, '').trim()))
+    .filter(Boolean);
+  return items.length ? items : [text];
 }
 
 const STOP = new Set(('i me my we our you your the a an to of in on at for with and or but is are was were be ' +
@@ -90,7 +74,6 @@ const STOP = new Set(('i me my we our you your the a an to of in on at for with 
   'any please').split(' '));
 
 export function proposeNodeName(text) {
-  const words = String(text ?? '').toLowerCase().replace(/[^a-z0-9\s]/g, '').split(/\s+/)
-    .filter((w) => w && !STOP.has(w)).slice(0, 2);
-  return words.length ? words.map(capitalise).join(' ') : 'New Node';
+  const keep = words(text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '')).filter((w) => !STOP.has(w)).slice(0, 2);
+  return keep.map(capitalise).join(' ') || 'New Node';
 }

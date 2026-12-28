@@ -1,9 +1,16 @@
-export const MIN_SCORE = 0.30;      // lowest top similarity that counts as confident
-export const MIN_MARGIN = 0.04;     // lowest gap between best and second-best node
-export const MAX_REFS_PER_NODE = 50;// newest confirmed items used as references per node
-export const MODEL_ID = 'Xenova/all-MiniLM-L6-v2';
+export const MIN_SCORE = 0.5;
+export const MIN_MARGIN = 0.02;
+export const CUT_SLACK = 0.02;
+export const NEAREST = 5;
+export const MAX_REFS_PER_NODE = 50;
+export const MODEL_ID = 'Xenova/bge-small-en-v1.5';
+export const VOICE_MODEL = 'Xenova/whisper-base.en';
 export const TRANSFORMERS_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
-export const WHISPER_MODEL = 'Xenova/whisper-base.en';   // 77 MB, downloaded once on first dictation
+export const MISHEARD = [
+  [/\b(?:mess|ms\.?|miss) independen(?:t|ce) study\b/gi, 'mesh independence study'],
+  [/\b(?:nurse (?:select|let)|nursleck|nusalt|nestled) number\b/gi, 'Nusselt number'],
+  [/\bbi ?milk\b/gi, 'buy milk']
+];
 export const COLOURS = { blue:'#0A84FF', indigo:'#5E5CE6', purple:'#BF5AF2', pink:'#FF375F',
                          red:'#FF453A', orange:'#FF9F0A', green:'#30D158', teal:'#40C8E0' };
 export const STARTER_NODES = [

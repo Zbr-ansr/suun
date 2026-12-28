@@ -1,5 +1,3 @@
-// Tilt the phone and the background shifts slightly under the cards.
-// gamma is left/right tilt, beta is front/back; 45 degrees of beta is a normal holding angle.
 const root = document.documentElement;
 const clamp = (v) => Math.max(-1, Math.min(1, v));
 window.addEventListener('deviceorientation', (e) => {
